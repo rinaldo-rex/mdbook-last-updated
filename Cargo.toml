@@ -1,0 +1,21 @@
+[package]
+name = "mdbook-last-updated"
+version = "0.1.0"
+edition = "2021"
+description = "An mdBook preprocessor that renders {{last-updated}} as a relative date."
+license = "MIT"
+repository = "https://github.com/rinaldo-rex/mdbook-last-updated.git"
+
+[[bin]]
+name = "mdbook-last-updated"
+path = "src/main.rs"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+mdbook-preprocessor = "0.5"
+regex = "1"
+semver = "1"
+serde_json = "1"
+
+[dev-dependencies]
+pretty_assertions = "1"

@@ -1,0 +1,8 @@
+[book]
+title = "mdbook-last-updated Demo"
+authors = ["mdbook-last-updated"]
+language = "en"
+src = "src"
+
+[preprocessor.last-updated]
+command = "cargo run --quiet --manifest-path ../Cargo.toml --"
