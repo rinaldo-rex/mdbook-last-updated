@@ -7,6 +7,3 @@ src = "src"
 [preprocessor.last-updated]
 command = "cargo run --quiet --manifest-path ../Cargo.toml --"
 subscript = true
-
-[output.html]
-mathjax-support = true

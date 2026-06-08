@@ -1,15 +1,15 @@
 # Introduction
 
-This page demonstrates the {{last-updated}} placeholder.
+This page demonstrates the `{{last-updated}}` placeholder.
 
-Last updated: **{{last-updated:superscript}}**
+Last updated: **{{last-updated}}**
 
-The spaced form works too: {{ last-updated:subscript}}
+The spaced form works too: {{ last-updated }}
 
-With `subscript = true` in `book.toml`, the default renders as subscript via MathJax.
+Relative dates are computed in the browser from each page's git commit date, so they stay current after you open the book.
 
 Override per token: superscript {{last-updated: superscript}}, subscript {{last-updated: subscript}}.
 
 ## How it works
 
-The preprocessor looks up the latest git commit date for this markdown file and renders a coarse relative date at build time.
+At build time the preprocessor embeds the page's latest git commit date in a `<span>`. A small script updates every such span when the page loads, including titles in `SUMMARY.md`.

@@ -1,4 +1,4 @@
 # Summary
 
-- [Introduction](./introduction.md)
-- [Another page](./another-page.md)
+- [Introduction {{last-updated}}](./introduction.md)
+- [Another page {{last-updated: subscript}}](./another-page.md)
