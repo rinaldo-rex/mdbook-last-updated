@@ -21,6 +21,26 @@ Add the preprocessor to `book.toml`:
 command = "mdbook-last-updated"
 # Optional: render `2w ago` instead of `2 weeks ago`.
 # short = true
+# Optional: wrap output in MathJax subscript or superscript (requires mathjax-support).
+# subscript = true
+# superscript = true
+```
+
+Enable MathJax in mdBook when using script styling:
+
+```toml
+[output.html]
+mathjax-support = true
+```
+
+Script styling emits mdBook MathJax inline math. Because the markdown parser strips one layer of backslashes, the preprocessor double-escapes delimiters automatically — write `\\(` / `\\)` in hand-authored math, but use `{{last-updated}}` normally.
+
+Per-token overrides take precedence over `book.toml`:
+
+```md
+Default: {{last-updated}}
+Subscript: {{last-updated: subscript}}
+Superscript: {{last-updated: superscript}}
 ```
 
 For local development in this repository:

@@ -1,10 +1,14 @@
 # Introduction
 
-This page demonstrates the `{{last-updated}}` placeholder.
+This page demonstrates the {{last-updated}} placeholder.
 
-Last updated: **{{last-updated}}**
+Last updated: **{{last-updated:superscript}}**
 
-The spaced form works too: {{ last-updated }}
+The spaced form works too: {{ last-updated:subscript}}
+
+With `subscript = true` in `book.toml`, the default renders as subscript via MathJax.
+
+Override per token: superscript {{last-updated: superscript}}, subscript {{last-updated: subscript}}.
 
 ## How it works
 

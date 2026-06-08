@@ -10,7 +10,15 @@ use mdbook_preprocessor::{parse_input, Preprocessor, PreprocessorContext};
 use regex::{Captures, Regex};
 use semver::{Version, VersionReq};
 
-const TOKEN_RE: &str = r"\{\{\s*last-updated\s*\}\}";
+const TOKEN_RE: &str = r"\{\{\s*last-updated(?:\s*:\s*(\w+))?\s*\}\}";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum ScriptStyle {
+    #[default]
+    Normal,
+    Subscript,
+    Superscript,
+}
 
 fn main() {
     let preprocessor = LastUpdatedPreprocessor;
@@ -64,6 +72,7 @@ impl Preprocessor for LastUpdatedPreprocessor {
             .config
             .get::<bool>("preprocessor.last-updated.short")?
             .unwrap_or(false);
+        let default_style = script_style_from_config(ctx)?;
 
         book.for_each_mut(|item| {
             if let BookItem::Chapter(chapter) = item {
@@ -81,6 +90,8 @@ impl Preprocessor for LastUpdatedPreprocessor {
                     &book_src,
                     today,
                     short,
+                    default_style,
+                    true,
                 );
 
                 chapter.name = render_content(
@@ -91,6 +102,8 @@ impl Preprocessor for LastUpdatedPreprocessor {
                     &book_src,
                     today,
                     short,
+                    default_style,
+                    false,
                 );
             }
         });
@@ -119,6 +132,58 @@ fn check_mdbook_version(ctx: &PreprocessorContext) -> Result<()> {
     Ok(())
 }
 
+fn script_style_from_config(ctx: &PreprocessorContext) -> Result<ScriptStyle> {
+    let subscript = ctx
+        .config
+        .get::<bool>("preprocessor.last-updated.subscript")?
+        .unwrap_or(false);
+    let superscript = ctx
+        .config
+        .get::<bool>("preprocessor.last-updated.superscript")?
+        .unwrap_or(false);
+
+    if superscript {
+        Ok(ScriptStyle::Superscript)
+    } else if subscript {
+        Ok(ScriptStyle::Subscript)
+    } else {
+        Ok(ScriptStyle::Normal)
+    }
+}
+
+fn parse_script_style(value: &str) -> Option<ScriptStyle> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "subscript" => Some(ScriptStyle::Subscript),
+        "superscript" => Some(ScriptStyle::Superscript),
+        _ => None,
+    }
+}
+
+/// Wrap relative text for mdBook's MathJax pass.
+///
+/// mdBook markdown strips one layer of backslashes, so delimiters and LaTeX
+/// commands must be double-escaped in preprocessor output. See:
+/// https://rust-lang.github.io/mdBook/format/mathjax.html
+fn format_output(text: &str, style: ScriptStyle) -> String {
+    let escaped = escape_latex_text(text);
+    match style {
+        ScriptStyle::Normal => text.to_string(),
+        ScriptStyle::Subscript => format!(r"\\( _{{\\text{{{escaped}}}}} \\)"),
+        ScriptStyle::Superscript => format!(r"\\( ^{{\\text{{{escaped}}}}} \\)"),
+    }
+}
+
+fn escape_latex_text(text: &str) -> String {
+    text.chars()
+        .map(|c| match c {
+            '\\' => r"\\".to_string(),
+            '{' => r"\{".to_string(),
+            '}' => r"\}".to_string(),
+            _ => c.to_string(),
+        })
+        .collect()
+}
+
 fn render_content(
     content: &str,
     chapter_name: &str,
@@ -127,9 +192,31 @@ fn render_content(
     book_src: &Path,
     today: NaiveDate,
     short: bool,
+    default_style: ScriptStyle,
+    apply_style: bool,
 ) -> String {
     token_regex()
-        .replace_all(content, |_captures: &Captures<'_>| {
+        .replace_all(content, |captures: &Captures<'_>| {
+            let style = if apply_style {
+                match captures.get(1).map(|m| m.as_str()) {
+                    Some(modifier) => match parse_script_style(modifier) {
+                        Some(style) => style,
+                        None => {
+                            warn(
+                                chapter_name,
+                                &format!(
+                                    "unknown script style '{modifier}'; expected subscript or superscript"
+                                ),
+                            );
+                            default_style
+                        }
+                    },
+                    None => default_style,
+                }
+            } else {
+                ScriptStyle::Normal
+            };
+
             let target_date = page_git_date(book_root, book_src, chapter_path).unwrap_or_else(|| {
                 warn(
                     chapter_name,
@@ -138,7 +225,8 @@ fn render_content(
                 today
             });
 
-            relative_date_text(today, target_date, short)
+            let text = relative_date_text(today, target_date, short);
+            format_output(&text, style)
         })
         .into_owned()
 }
@@ -272,9 +360,86 @@ mod tests {
             Path::new("src"),
             today,
             false,
+            ScriptStyle::Normal,
+            true,
         );
 
         assert_eq!(rendered, "Last updated today and today.");
+    }
+
+    #[test]
+    fn renders_subscript_from_config() {
+        let today = NaiveDate::from_ymd_opt(2026, 6, 8).unwrap();
+        let rendered = render_content(
+            "Updated {{last-updated}}.",
+            "Test",
+            None,
+            Path::new("."),
+            Path::new("src"),
+            today,
+            false,
+            ScriptStyle::Subscript,
+            true,
+        );
+
+        assert_eq!(rendered, "Updated \\\\( _{\\\\text{today}} \\\\).");
+    }
+
+    #[test]
+    fn renders_superscript_from_config() {
+        let today = NaiveDate::from_ymd_opt(2026, 6, 8).unwrap();
+        let rendered = render_content(
+            "Updated {{last-updated}}.",
+            "Test",
+            None,
+            Path::new("."),
+            Path::new("src"),
+            today,
+            false,
+            ScriptStyle::Superscript,
+            true,
+        );
+
+        assert_eq!(rendered, "Updated \\\\( ^{\\\\text{today}} \\\\).");
+    }
+
+    #[test]
+    fn per_token_style_overrides_config() {
+        let today = NaiveDate::from_ymd_opt(2026, 6, 8).unwrap();
+        let rendered = render_content(
+            "Default {{last-updated}}, sub {{last-updated: subscript}}, super {{last-updated: superscript}}.",
+            "Test",
+            None,
+            Path::new("."),
+            Path::new("src"),
+            today,
+            false,
+            ScriptStyle::Superscript,
+            true,
+        );
+
+        assert_eq!(
+            rendered,
+            "Default \\\\( ^{\\\\text{today}} \\\\), sub \\\\( _{\\\\text{today}} \\\\), super \\\\( ^{\\\\text{today}} \\\\)."
+        );
+    }
+
+    #[test]
+    fn chapter_names_stay_plain_text() {
+        let today = NaiveDate::from_ymd_opt(2026, 6, 8).unwrap();
+        let rendered = render_content(
+            "Page {{last-updated: subscript}}",
+            "Test",
+            None,
+            Path::new("."),
+            Path::new("src"),
+            today,
+            false,
+            ScriptStyle::Subscript,
+            false,
+        );
+
+        assert_eq!(rendered, "Page today");
     }
 
     #[test]
